@@ -19,6 +19,7 @@ import {
 import TopBar from "@/components/TopBar";
 import { useToast } from "@/hooks/use-toast";
 import { usePersistedSettings, useSaveStatus } from "@/hooks/use-persisted-settings";
+import { ChinaGoldSignalBanner, ChinaGoldSignalChart, useChinaGoldSignal } from "@/components/ChinaGoldSignal";
 
 // ─── Settings ────────────────────────────────────────────────────────────────
 
@@ -27,6 +28,7 @@ type View = "growth" | "level";
 type ChinaSeries = "pboc" | "m2";
 
 interface ChinaGoldSettings {
+  mode: "simple" | "detail";
   series: ChinaSeries;
   currency: Currency;
   view: View;
@@ -41,6 +43,7 @@ interface ChinaGoldSettings {
 // lines, China shifted 3 months, the % change view from 2021 and the level
 // view from 2005 (his "Gold to China's M2 since 2000s" correlation).
 const DEFAULTS: ChinaGoldSettings = {
+  mode: "simple",
   series: "pboc",
   currency: "cny",
   view: "growth",
@@ -236,6 +239,8 @@ export default function ChinaGoldPage() {
     [payload, s.currency, s.series],
   );
   const goldRaw: Pt[] = useMemo(() => payload?.goldHistory ?? [], [payload]);
+  const signal = useChinaGoldSignal(payload);
+  const detail = s.mode === "detail";
 
   const chinaSeries = useMemo(
     () => (s.view === "growth" ? monthlyGrowth(chinaRaw, s.chinaWindow) : chinaRaw),
@@ -369,7 +374,7 @@ export default function ChinaGoldPage() {
       chinaAheadRef.current = null;
       zeroLinesRef.current = [];
     };
-  }, []);
+  }, [detail]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -434,7 +439,7 @@ export default function ChinaGoldPage() {
 
     const rightEdge = Math.max(lastGold, shifted[shifted.length - 1]?.time ?? lastGold) + 20 * 86400;
     chart.timeScale().setVisibleRange({ from: fromTs as UTCTimestamp, to: rightEdge as UTCTimestamp });
-  }, [chinaSeries, goldSeries, s.leadMonths, s.currency, s.series, fromTs, useLog]);
+  }, [chinaSeries, goldSeries, s.leadMonths, s.currency, s.series, fromTs, useLog, detail]);
 
   // ─── UI ────────────────────────────────────────────────────────────────────
 
@@ -506,11 +511,33 @@ export default function ChinaGoldPage() {
         saveStatus={saveStatus}
       />
 
+      {!detail && payload && signal && (
+        <ChinaGoldSignalBanner s={signal} onDetails={() => set("mode", "detail")} />
+      )}
+
       {/* Controls */}
+      {detail && (
       <div
         className="flex items-center gap-2 sm:gap-3 px-2 sm:px-4 py-2 flex-shrink-0 flex-wrap"
         style={{ borderBottom: "1px solid hsl(230 10% 12%)" }}
       >
+        <button
+          onClick={() => set("mode", "simple")}
+          style={{
+            padding: "3px 8px",
+            borderRadius: "4px",
+            fontSize: "11px",
+            fontFamily: "'Inter', sans-serif",
+            cursor: "pointer",
+            background: "hsl(224 60% 30% / 0.55)",
+            border: "1px solid hsl(230 10% 18%)",
+            color: "rgba(230,235,255,0.95)",
+          }}
+          data-testid="button-simple"
+        >
+          ← Signal
+        </button>
+        {divider}
         <span style={label}>View</span>
         {seg(
           [
@@ -591,7 +618,7 @@ export default function ChinaGoldPage() {
           />
         </label>
         <button
-          onClick={() => setS(DEFAULTS)}
+          onClick={() => setS({ ...DEFAULTS, mode: "detail" })}
           title="Reset to defaults: PBoC lending to banks in yuan, 3-month % change, 3-month shift, from 2021 (level view from 2005)"
           style={{
             padding: "3px 8px",
@@ -608,9 +635,10 @@ export default function ChinaGoldPage() {
           Reset
         </button>
       </div>
+      )}
 
       {/* Stats strip */}
-      {payload && stats && (
+      {detail && payload && stats && (
         <div
           className="flex items-stretch gap-x-5 gap-y-1 px-2 sm:px-4 py-2 flex-shrink-0 flex-wrap"
           style={{ borderBottom: "1px solid hsl(230 10% 12%)", fontFamily: "'JetBrains Mono', monospace" }}
@@ -648,6 +676,9 @@ export default function ChinaGoldPage() {
         </div>
       )}
 
+      {!detail && payload && signal ? (
+        <ChinaGoldSignalChart payload={payload} s={signal} />
+      ) : (
       <div className="relative flex-1 min-h-0 overflow-hidden">
         {isLoading && !payload && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
@@ -672,7 +703,7 @@ export default function ChinaGoldPage() {
         )}
 
         {/* Legend */}
-        {payload && (
+        {detail && payload && (
           <div
             className="absolute top-3 left-14 z-10 hidden sm:flex flex-col gap-1.5 px-3 py-2 rounded"
             style={{
@@ -692,10 +723,27 @@ export default function ChinaGoldPage() {
           </div>
         )}
 
-        <div ref={containerRef} className="absolute inset-0" />
+        {detail && <div ref={containerRef} className="absolute inset-0" />}
       </div>
+      )}
 
-      {payload && (
+      {!detail && payload && (
+        <div
+          className="px-2 sm:px-4 py-1.5 flex-shrink-0"
+          style={{
+            borderTop: "1px solid hsl(230 10% 12%)",
+            color: "rgba(200,200,220,0.38)",
+            fontSize: "10px",
+            fontFamily: "'JetBrains Mono', monospace",
+            lineHeight: 1.5,
+          }}
+        >
+          Signal: China's central bank lending to banks, 3-month % change, moved 3 months forward (the video's rule).
+          Above zero = UP. Data: PBoC balance sheet, gold COMEX GC=F.
+        </div>
+      )}
+
+      {detail && payload && (
         <div
           className="px-2 sm:px-4 py-1.5 flex-shrink-0"
           style={{
