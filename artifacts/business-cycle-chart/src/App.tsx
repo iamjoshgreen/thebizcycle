@@ -11,6 +11,7 @@ import CyclicalPage from "@/pages/CyclicalPage";
 import GliPage from "@/pages/GliPage";
 import BtcQuantilePage from "@/pages/BtcQuantilePage";
 import RateShockPage from "@/pages/RateShockPage";
+import ChinaGoldPage from "@/pages/ChinaGoldPage";
 import LoginPage from "@/pages/LoginPage";
 import SignupPage from "@/pages/SignupPage";
 import AccountPage from "@/pages/AccountPage";
@@ -54,6 +55,7 @@ function Router() {
       <Route path="/rate-shock" component={RateShockPage} />
       <Route path="/cyclical" component={CyclicalPage} />
       <Route path="/gli" component={GliPage} />
+      <Route path="/china-gold" component={ChinaGoldPage} />
       <Route path="/btc-quantile" component={BtcQuantilePage} />
     </Switch>
   );

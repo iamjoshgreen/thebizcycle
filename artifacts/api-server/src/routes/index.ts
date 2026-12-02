@@ -8,6 +8,7 @@ import cyclicalRouter from "./cyclical";
 import gliRouter from "./gli";
 import btcQuantileRouter from "./btcQuantile";
 import rateShockRouter from "./rateShock";
+import chinaGoldRouter from "./chinaGold";
 import settingsRouter from "./settings";
 import authRouter from "./auth";
 import adminRouter from "./admin";
@@ -31,6 +32,7 @@ router.use(cyclicalRouter);
 router.use(gliRouter);
 router.use(btcQuantileRouter);
 router.use(rateShockRouter);
+router.use(chinaGoldRouter);
 router.use(settingsRouter);
 
 export default router;

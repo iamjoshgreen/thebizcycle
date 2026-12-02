@@ -1644,3 +1644,122 @@ export const RefreshRateShockResponse = zod.object({
     .number()
     .describe("Unix seconds when this data was last refreshed"),
 });
+
+/**
+ * Pure database SELECT. Returns 404 if no row has ever been written for this indicator.
+ * @summary Get China liquidity vs gold payload from the database
+ */
+export const GetChinaGoldResponse = zod.object({
+  pbocLendingHistory: zod
+    .array(
+      zod.object({
+        time: zod.number().describe("Unix seconds, last day of the month"),
+        cnyT: zod
+          .number()
+          .describe(
+            "PBoC claims on other depository corporations (lending to banks), trillions of yuan",
+          ),
+        usdT: zod.number().describe("Same, in trillions of USD"),
+      }),
+    )
+    .describe(
+      "PBoC lending to banks (balance-sheet claims on other depository corporations), monthly from 2015",
+    ),
+  pbocDataThrough: zod.number().nullable(),
+  latestPbocLendingCnyT: zod.number().nullable(),
+  m2History: zod.array(
+    zod.object({
+      time: zod
+        .number()
+        .describe(
+          "Unix seconds, last day of the month (M2 is a month-end stock)",
+        ),
+      cnyT: zod.number().describe("China M2 in trillions of yuan"),
+      usdT: zod
+        .number()
+        .describe(
+          "China M2 in trillions of USD (yuan ÷ USD\/CNY at month end)",
+        ),
+      usdCny: zod
+        .number()
+        .describe("Yuan per US dollar, last FRED DEXCHUS reading of the month"),
+      source: zod.enum(["pboc", "fred"]),
+    }),
+  ),
+  goldHistory: zod
+    .array(
+      zod.object({
+        time: zod.number().describe("Unix seconds, Friday weekly grid UTC"),
+        value: zod.number(),
+      }),
+    )
+    .describe("Gold futures (GC=F) weekly close, Friday grid"),
+  m2DataThrough: zod.number().nullable(),
+  goldDataThrough: zod.number().nullable(),
+  latestM2CnyT: zod.number().nullable(),
+  latestM2UsdT: zod.number().nullable(),
+  latestUsdCny: zod.number().nullable(),
+  latestGold: zod.number().nullable(),
+  defaultLagMonths: zod.number(),
+  notes: zod.array(zod.string()),
+  lastUpdated: zod.number(),
+});
+
+/**
+ * @summary Force refresh China M2 (PBoC + FRED), USD/CNY (FRED) and gold (Yahoo)
+ */
+export const RefreshChinaGoldResponse = zod.object({
+  pbocLendingHistory: zod
+    .array(
+      zod.object({
+        time: zod.number().describe("Unix seconds, last day of the month"),
+        cnyT: zod
+          .number()
+          .describe(
+            "PBoC claims on other depository corporations (lending to banks), trillions of yuan",
+          ),
+        usdT: zod.number().describe("Same, in trillions of USD"),
+      }),
+    )
+    .describe(
+      "PBoC lending to banks (balance-sheet claims on other depository corporations), monthly from 2015",
+    ),
+  pbocDataThrough: zod.number().nullable(),
+  latestPbocLendingCnyT: zod.number().nullable(),
+  m2History: zod.array(
+    zod.object({
+      time: zod
+        .number()
+        .describe(
+          "Unix seconds, last day of the month (M2 is a month-end stock)",
+        ),
+      cnyT: zod.number().describe("China M2 in trillions of yuan"),
+      usdT: zod
+        .number()
+        .describe(
+          "China M2 in trillions of USD (yuan ÷ USD\/CNY at month end)",
+        ),
+      usdCny: zod
+        .number()
+        .describe("Yuan per US dollar, last FRED DEXCHUS reading of the month"),
+      source: zod.enum(["pboc", "fred"]),
+    }),
+  ),
+  goldHistory: zod
+    .array(
+      zod.object({
+        time: zod.number().describe("Unix seconds, Friday weekly grid UTC"),
+        value: zod.number(),
+      }),
+    )
+    .describe("Gold futures (GC=F) weekly close, Friday grid"),
+  m2DataThrough: zod.number().nullable(),
+  goldDataThrough: zod.number().nullable(),
+  latestM2CnyT: zod.number().nullable(),
+  latestM2UsdT: zod.number().nullable(),
+  latestUsdCny: zod.number().nullable(),
+  latestGold: zod.number().nullable(),
+  defaultLagMonths: zod.number(),
+  notes: zod.array(zod.string()),
+  lastUpdated: zod.number(),
+});

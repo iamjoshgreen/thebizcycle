@@ -76,6 +76,7 @@ const TABS: { path: string; label: string; short: string }[] = [
   { path: "/rate-shock", label: "Rate Shock", short: "Rates" },
   { path: "/cyclical", label: "Cyclical GDP", short: "GDP" },
   { path: "/gli", label: "Global Liquidity", short: "GLI" },
+  { path: "/china-gold", label: "China × Gold", short: "CN×Au" },
   { path: "/btc-quantile", label: "BTC Quantile", short: "BTC Q" },
 ];
 

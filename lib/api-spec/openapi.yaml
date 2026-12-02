@@ -297,6 +297,39 @@ paths:
               schema:
                 $ref: "#/components/schemas/RateShockPayload"
 
+  /china-gold:
+    get:
+      operationId: getChinaGold
+      tags: [chinaGold]
+      summary: Get China liquidity vs gold payload from the database
+      description: Pure database SELECT. Returns 404 if no row has ever been written for this indicator.
+      responses:
+        "200":
+          description: China liquidity vs gold payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaGoldPayload"
+        "404":
+          description: No data has been saved for this indicator yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NoDataError"
+
+  /china-gold/refresh:
+    post:
+      operationId: refreshChinaGold
+      tags: [chinaGold]
+      summary: Force refresh China M2 (PBoC + FRED), USD/CNY (FRED) and gold (Yahoo)
+      responses:
+        "200":
+          description: Refreshed China liquidity vs gold payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChinaGoldPayload"
+
 components:
   schemas:
     NoDataError:
@@ -1531,5 +1564,104 @@ components:
         - episodes
         - nberRecessions
         - partialData
+        - notes
+        - lastUpdated
+
+    ChinaGoldM2Point:
+      type: object
+      properties:
+        time:
+          type: number
+          description: Unix seconds, last day of the month (M2 is a month-end stock)
+        cnyT:
+          type: number
+          description: China M2 in trillions of yuan
+        usdT:
+          type: number
+          description: China M2 in trillions of USD (yuan ÷ USD/CNY at month end)
+        usdCny:
+          type: number
+          description: Yuan per US dollar, last FRED DEXCHUS reading of the month
+        source:
+          type: string
+          enum: [pboc, fred]
+      required: [time, cnyT, usdT, usdCny, source]
+
+    ChinaGoldPbocPoint:
+      type: object
+      properties:
+        time:
+          type: number
+          description: Unix seconds, last day of the month
+        cnyT:
+          type: number
+          description: PBoC claims on other depository corporations (lending to banks), trillions of yuan
+        usdT:
+          type: number
+          description: Same, in trillions of USD
+      required: [time, cnyT, usdT]
+
+    ChinaGoldPayload:
+      type: object
+      properties:
+        pbocLendingHistory:
+          type: array
+          description: PBoC lending to banks (balance-sheet claims on other depository corporations), monthly from 2015
+          items:
+            $ref: "#/components/schemas/ChinaGoldPbocPoint"
+        pbocDataThrough:
+          type: number
+          nullable: true
+        latestPbocLendingCnyT:
+          type: number
+          nullable: true
+        m2History:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChinaGoldM2Point"
+        goldHistory:
+          type: array
+          description: Gold futures (GC=F) weekly close, Friday grid
+          items:
+            $ref: "#/components/schemas/GliPoint"
+        m2DataThrough:
+          type: number
+          nullable: true
+        goldDataThrough:
+          type: number
+          nullable: true
+        latestM2CnyT:
+          type: number
+          nullable: true
+        latestM2UsdT:
+          type: number
+          nullable: true
+        latestUsdCny:
+          type: number
+          nullable: true
+        latestGold:
+          type: number
+          nullable: true
+        defaultLagMonths:
+          type: number
+        notes:
+          type: array
+          items:
+            type: string
+        lastUpdated:
+          type: number
+      required:
+        - pbocLendingHistory
+        - pbocDataThrough
+        - latestPbocLendingCnyT
+        - m2History
+        - goldHistory
+        - m2DataThrough
+        - goldDataThrough
+        - latestM2CnyT
+        - latestM2UsdT
+        - latestUsdCny
+        - latestGold
+        - defaultLagMonths
         - notes
         - lastUpdated

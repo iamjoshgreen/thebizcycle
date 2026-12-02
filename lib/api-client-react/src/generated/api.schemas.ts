@@ -630,3 +630,51 @@ export interface RateShockPayload {
   /** Unix seconds when this data was last refreshed */
   lastUpdated: number;
 }
+
+export type ChinaGoldM2PointSource =
+  (typeof ChinaGoldM2PointSource)[keyof typeof ChinaGoldM2PointSource];
+
+export const ChinaGoldM2PointSource = {
+  pboc: "pboc",
+  fred: "fred",
+} as const;
+
+export interface ChinaGoldM2Point {
+  /** Unix seconds, last day of the month (M2 is a month-end stock) */
+  time: number;
+  /** China M2 in trillions of yuan */
+  cnyT: number;
+  /** China M2 in trillions of USD (yuan ÷ USD/CNY at month end) */
+  usdT: number;
+  /** Yuan per US dollar, last FRED DEXCHUS reading of the month */
+  usdCny: number;
+  source: ChinaGoldM2PointSource;
+}
+
+export interface ChinaGoldPbocPoint {
+  /** Unix seconds, last day of the month */
+  time: number;
+  /** PBoC claims on other depository corporations (lending to banks), trillions of yuan */
+  cnyT: number;
+  /** Same, in trillions of USD */
+  usdT: number;
+}
+
+export interface ChinaGoldPayload {
+  /** PBoC lending to banks (balance-sheet claims on other depository corporations), monthly from 2015 */
+  pbocLendingHistory: ChinaGoldPbocPoint[];
+  pbocDataThrough: number | null;
+  latestPbocLendingCnyT: number | null;
+  m2History: ChinaGoldM2Point[];
+  /** Gold futures (GC=F) weekly close, Friday grid */
+  goldHistory: GliPoint[];
+  m2DataThrough: number | null;
+  goldDataThrough: number | null;
+  latestM2CnyT: number | null;
+  latestM2UsdT: number | null;
+  latestUsdCny: number | null;
+  latestGold: number | null;
+  defaultLagMonths: number;
+  notes: string[];
+  lastUpdated: number;
+}

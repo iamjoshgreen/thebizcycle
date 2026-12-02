@@ -192,11 +192,11 @@ function forwardFill(points: FredPoint[] | null, fridays: Date[]): Map<number, n
 
 // ─── Yahoo helper ─────────────────────────────────────────────────────────────
 
-interface YahooChartResult {
+export interface YahooChartResult {
   quotes?: Array<{ date?: Date; close?: number | null }>;
 }
 
-async function yahooChartWithRetry(
+export async function yahooChartWithRetry(
   symbol: string,
   opts: { period1: string; period2: string; interval: "1wk" | "1d" | "1mo" },
 ): Promise<YahooChartResult | null> {
@@ -228,7 +228,7 @@ async function yahooChartWithRetry(
   return null;
 }
 
-function yahooToWeeklyMap(result: YahooChartResult | null): Map<number, number> {
+export function yahooToWeeklyMap(result: YahooChartResult | null): Map<number, number> {
   const out = new Map<number, number>();
   if (!result?.quotes) return out;
   for (const q of result.quotes) {

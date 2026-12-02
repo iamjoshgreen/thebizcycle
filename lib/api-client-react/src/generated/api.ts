@@ -19,6 +19,7 @@ import type {
 import type {
   BtcQuantilePayload,
   ChartPayload,
+  ChinaGoldPayload,
   CyclicalPayload,
   GliPayload,
   HealthStatus,
@@ -1367,4 +1368,161 @@ export const useRefreshRateShock = <
   TContext
 > => {
   return useMutation(getRefreshRateShockMutationOptions(options));
+};
+
+/**
+ * Pure database SELECT. Returns 404 if no row has ever been written for this indicator.
+ * @summary Get China liquidity vs gold payload from the database
+ */
+export const getGetChinaGoldUrl = () => {
+  return `/api/china-gold`;
+};
+
+export const getChinaGold = async (
+  options?: RequestInit,
+): Promise<ChinaGoldPayload> => {
+  return customFetch<ChinaGoldPayload>(getGetChinaGoldUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetChinaGoldQueryKey = () => {
+  return [`/api/china-gold`] as const;
+};
+
+export const getGetChinaGoldQueryOptions = <
+  TData = Awaited<ReturnType<typeof getChinaGold>>,
+  TError = ErrorType<NoDataError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getChinaGold>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetChinaGoldQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getChinaGold>>> = ({
+    signal,
+  }) => getChinaGold({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getChinaGold>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type GetChinaGoldQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getChinaGold>>
+>;
+export type GetChinaGoldQueryError = ErrorType<NoDataError>;
+
+/**
+ * @summary Get China liquidity vs gold payload from the database
+ */
+
+export function useGetChinaGold<
+  TData = Awaited<ReturnType<typeof getChinaGold>>,
+  TError = ErrorType<NoDataError>,
+>(options?: {
+  query?: UseQueryOptions<
+    Awaited<ReturnType<typeof getChinaGold>>,
+    TError,
+    TData
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getGetChinaGoldQueryOptions(options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Force refresh China M2 (PBoC + FRED), USD/CNY (FRED) and gold (Yahoo)
+ */
+export const getRefreshChinaGoldUrl = () => {
+  return `/api/china-gold/refresh`;
+};
+
+export const refreshChinaGold = async (
+  options?: RequestInit,
+): Promise<ChinaGoldPayload> => {
+  return customFetch<ChinaGoldPayload>(getRefreshChinaGoldUrl(), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getRefreshChinaGoldMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshChinaGold>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof refreshChinaGold>>,
+  TError,
+  void,
+  TContext
+> => {
+  const mutationKey = ["refreshChinaGold"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof refreshChinaGold>>,
+    void
+  > = () => {
+    return refreshChinaGold(requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RefreshChinaGoldMutationResult = NonNullable<
+  Awaited<ReturnType<typeof refreshChinaGold>>
+>;
+
+export type RefreshChinaGoldMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Force refresh China M2 (PBoC + FRED), USD/CNY (FRED) and gold (Yahoo)
+ */
+export const useRefreshChinaGold = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshChinaGold>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof refreshChinaGold>>,
+  TError,
+  void,
+  TContext
+> => {
+  return useMutation(getRefreshChinaGoldMutationOptions(options));
 };
