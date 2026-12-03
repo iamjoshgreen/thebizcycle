@@ -1599,6 +1599,9 @@ components:
         usdT:
           type: number
           description: Same, in trillions of USD
+        estimated:
+          type: boolean
+          description: True for months after the balance sheet, built from PBoC's monthly liquidity summary
       required: [time, cnyT, usdT]
 
     ChinaGoldPayload:

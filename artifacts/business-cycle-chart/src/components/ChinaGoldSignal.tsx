@@ -5,6 +5,7 @@ import {
   createChart,
   AreaSeries,
   LineSeries,
+  LineStyle,
   type IChartApi,
   type ISeriesApi,
   type UTCTimestamp,
@@ -125,10 +126,12 @@ export function useChinaGoldSignal(payload: ChinaGoldPayload | undefined) {
 
 export function ChinaGoldSignalBanner({
   s,
-  onDetails,
+  detail,
+  onToggle,
 }: {
   s: NonNullable<ReturnType<typeof useChinaGoldSignal>>;
-  onDetails: () => void;
+  detail: boolean;
+  onToggle: () => void;
 }) {
   const up = s.now.sign === 1;
   const color = up ? UP : DOWN;
@@ -159,20 +162,21 @@ export function ChinaGoldSignalBanner({
           )}
         </span>
         <button
-          onClick={onDetails}
+          onClick={onToggle}
           className="ml-auto"
           style={{
-            padding: "3px 10px",
+            padding: "5px 12px",
             borderRadius: 4,
-            fontSize: 11,
+            fontSize: 12,
+            fontWeight: 600,
             cursor: "pointer",
-            background: "transparent",
-            border: "1px solid hsl(230 10% 20%)",
-            color: "rgba(200,200,220,0.6)",
+            background: detail ? "hsl(224 70% 45%)" : "transparent",
+            border: detail ? "1px solid hsl(224 70% 55%)" : "1px solid hsl(230 10% 24%)",
+            color: detail ? "#fff" : "rgba(220,222,235,0.85)",
           }}
-          data-testid="button-details"
+          data-testid={detail ? "button-exit-detail" : "button-details"}
         >
-          Details
+          {detail ? "✕ Exit detailed view" : "Detailed view"}
         </button>
       </div>
       <div style={{ color: "rgba(220,222,235,0.85)", fontSize: 13, marginTop: 6, lineHeight: 1.5 }}>
@@ -189,7 +193,7 @@ export function ChinaGoldSignalBanner({
           ))}{" "}
         {!s.flipsAfter && (
           <span style={{ color: "rgba(200,200,220,0.6)" }}>
-            Next China data ~{keyLabel(s.nextPrintKey).replace(/ \d{4}$/, "")} 10–15 extends the signal to{" "}
+            Next China data early {keyLabel(s.nextPrintKey).replace(/ \d{4}$/, "")} extends the signal to{" "}
             {keyLabel(s.lastKey + 1)}.
           </span>
         )}
@@ -362,6 +366,238 @@ function Swatch({ c, t }: { c: string; t: string }) {
   return (
     <span className="flex items-center gap-1.5">
       <span style={{ width: 10, height: 10, background: c, borderRadius: 2, display: "inline-block" }} />
+      {t}
+    </span>
+  );
+}
+
+// ─── Detailed view: the video's chart ────────────────────────────────────────
+//
+// Two lines, one picture: China's lending to banks and the gold price, each as
+// its 3-month % change, smoothed (average of the last 3 months) so the
+// month-to-month noise drops out. China is moved 3 months ahead, so where the
+// lines rise and fall together the 3-month lead is working, and the part of
+// the white line past today is what China says gold does next. Each line has
+// its own scale (gold swings ~3x more), both centred on zero, so "above the
+// middle line" means rising for both.
+
+const CHINA_LINE = "#E5E7EB";
+const SMOOTH = 3;
+const FROM_YEAR = 2021;
+
+function smooth(m: Map<number, number>): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const k of m.keys()) {
+    let sum = 0;
+    let n = 0;
+    for (let j = 0; j < SMOOTH; j++) {
+      const v = m.get(k - j);
+      if (v == null) break;
+      sum += v;
+      n++;
+    }
+    if (n === SMOOTH) out.set(k, sum / n);
+  }
+  return out;
+}
+
+export function ChinaGoldLeadChart({
+  payload,
+  s,
+}: {
+  payload: ChinaGoldPayload;
+  s: NonNullable<ReturnType<typeof useChinaGoldSignal>>;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Area" | "Line">[]>([]);
+
+  const data = useMemo(() => {
+    const lend = payload.pbocLendingHistory;
+    const gold = payload.goldHistory;
+    const lastGold = gold[gold.length - 1]!;
+    const goldAsOf = Math.min(payload.goldDataThrough ?? lastGold.time, lastGold.time);
+
+    // China: 3-month % change by month, smoothed, moved LAG months ahead.
+    const lendByKey = new Map<number, { v: number; est: boolean }>();
+    for (const p of lend) lendByKey.set(monthKey(p.time), { v: p.cnyT, est: !!p.estimated });
+    const c3 = new Map<number, number>();
+    for (const [k, p] of lendByKey) {
+      const prev = lendByKey.get(k - WINDOW);
+      if (prev && prev.v > 0) c3.set(k, (p.v / prev.v - 1) * 100);
+    }
+    const china = [...smooth(c3).entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([k, v]) => ({ key: k + LAG, value: v, est: lendByKey.get(k)!.est }));
+
+    // Gold: month-end price (latest quote for the current month), 3-month % change, smoothed.
+    const goldByKey = new Map<number, number>();
+    for (const p of gold) goldByKey.set(monthKey(p.time), p.value);
+    const g3 = new Map<number, number>();
+    for (const [k, v] of goldByKey) {
+      const prev = goldByKey.get(k - WINDOW);
+      if (prev && prev > 0) g3.set(k, (v / prev - 1) * 100);
+    }
+    const goldLine = [...smooth(g3).entries()].sort((a, b) => a[0] - b[0]);
+
+    const fromKey = FROM_YEAR * 12;
+    const nowKey = monthKey(goldAsOf);
+    const chinaShown = china.filter((p) => p.key >= fromKey);
+    const goldShown = goldLine.filter(([k]) => k >= fromKey);
+    const chinaMax = Math.max(...chinaShown.map((p) => Math.abs(p.value)), 1);
+    const goldMax = Math.max(...goldShown.map(([, v]) => Math.abs(v)), 1);
+    return { chinaShown, goldShown, chinaMax, goldMax, nowKey };
+  }, [payload]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    let disposed = false;
+    const chart = createChart(container, {
+      width: container.clientWidth || 800,
+      height: container.clientHeight || 500,
+      layout: {
+        background: { type: ColorType.Solid, color: "#0A0A0D" },
+        textColor: "rgba(200,200,220,0.65)",
+        fontFamily: "'JetBrains Mono', monospace",
+        fontSize: 11,
+      },
+      grid: { vertLines: { visible: false }, horzLines: { visible: false } },
+      timeScale: { borderColor: "hsl(230 10% 16%)", rightOffset: 1, barSpacing: 10, minBarSpacing: 2 },
+      leftPriceScale: { visible: true, borderColor: "hsl(230 10% 16%)", scaleMargins: { top: 0.06, bottom: 0.06 } },
+      rightPriceScale: { visible: true, borderColor: "hsl(230 10% 16%)", scaleMargins: { top: 0.06, bottom: 0.06 } },
+      crosshair: { mode: 1 },
+      localization: { priceFormatter: (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(0)}%` },
+    });
+    chartRef.current = chart;
+    const ro = new ResizeObserver((entries) => {
+      if (disposed) return;
+      const e = entries[0];
+      if (!e) return;
+      const w = Math.floor(e.contentRect.width);
+      const h = Math.floor(e.contentRect.height);
+      if (w > 0 && h > 0) {
+        try {
+          chart.resize(w, h);
+        } catch {
+          /* torn down */
+        }
+      }
+    });
+    ro.observe(container);
+    return () => {
+      disposed = true;
+      ro.disconnect();
+      chart.remove();
+      chartRef.current = null;
+      seriesRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    for (const x of seriesRef.current) {
+      try {
+        chart.removeSeries(x);
+      } catch {
+        /* ok */
+      }
+    }
+    seriesRef.current = [];
+    const { chinaShown, goldShown, chinaMax, goldMax, nowKey } = data;
+    const t = (k: number) => keyEndTs(k) as UTCTimestamp;
+    const lastKey = Math.max(chinaShown[chinaShown.length - 1]?.key ?? nowKey, nowKey);
+
+    // Shade the months ahead of today: that's where only China has data.
+    if (lastKey > nowKey) {
+      const ahead = chart.addSeries(AreaSeries, {
+        priceScaleId: "shade",
+        lineVisible: false,
+        lineWidth: 1,
+        topColor: "rgba(120,140,255,0.13)",
+        bottomColor: "rgba(120,140,255,0.13)",
+        priceLineVisible: false,
+        lastValueVisible: false,
+        crosshairMarkerVisible: false,
+        autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 1 } }),
+      });
+      const pts = [];
+      for (let k = nowKey; k <= lastKey; k++) pts.push({ time: t(k), value: 1 });
+      ahead.setData(pts);
+      seriesRef.current.push(ahead);
+      chart.priceScale("shade").applyOptions({ visible: false, scaleMargins: { top: 0, bottom: 0 } });
+    }
+
+    const sym = (m: number) => () => ({ priceRange: { minValue: -m * 1.05, maxValue: m * 1.05 } });
+
+    // China: solid for official months, dashed for the early-estimate tail.
+    const firstEst = chinaShown.findIndex((p) => p.est);
+    const official = firstEst < 0 ? chinaShown : chinaShown.slice(0, firstEst);
+    const estTail = firstEst < 0 ? [] : chinaShown.slice(Math.max(firstEst - 1, 0));
+    const chinaOpts = {
+      color: CHINA_LINE,
+      lineWidth: 2 as const,
+      priceScaleId: "left",
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+      autoscaleInfoProvider: sym(chinaMax),
+    };
+    const china = chart.addSeries(LineSeries, { ...chinaOpts, lastValueVisible: estTail.length === 0 });
+    china.setData(official.map((p) => ({ time: t(p.key), value: p.value })));
+    china.createPriceLine({ price: 0, color: "rgba(200,200,220,0.35)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: "" });
+    seriesRef.current.push(china);
+    if (estTail.length > 1) {
+      const est = chart.addSeries(LineSeries, { ...chinaOpts, lineStyle: LineStyle.Dashed, lastValueVisible: true });
+      est.setData(estTail.map((p) => ({ time: t(p.key), value: p.value })));
+      seriesRef.current.push(est);
+    }
+
+    const gold = chart.addSeries(LineSeries, {
+      color: GOLD,
+      lineWidth: 2,
+      priceScaleId: "right",
+      priceLineVisible: false,
+      lastValueVisible: true,
+      crosshairMarkerVisible: false,
+      autoscaleInfoProvider: sym(goldMax),
+    });
+    gold.setData(goldShown.map(([k, v]) => ({ time: t(k), value: v })));
+    seriesRef.current.push(gold);
+
+    chart.timeScale().setVisibleRange({ from: t(FROM_YEAR * 12) , to: t(lastKey) });
+  }, [data]);
+
+  const latest = data.chinaShown[data.chinaShown.length - 1];
+
+  return (
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div
+        className="flex items-center gap-x-4 gap-y-1 px-3 sm:px-5 py-2 flex-wrap flex-shrink-0"
+        style={{ fontFamily: "'Inter', sans-serif", fontSize: 12, color: "rgba(220,222,235,0.85)", borderBottom: "1px solid hsl(230 10% 12%)" }}
+      >
+        <LegendLine c={CHINA_LINE} t="China's lending to banks, moved 3 months ahead (left scale)" />
+        <LegendLine c={GOLD} t="Gold price (right scale)" />
+        <span className="flex items-center gap-1.5">
+          <span style={{ width: 12, height: 12, background: "rgba(120,140,255,0.3)", borderRadius: 2, display: "inline-block" }} />
+          Ahead of today
+        </span>
+        <span style={{ color: "rgba(200,200,220,0.55)", fontSize: 11 }}>
+          Both lines: 3-month % change, smoothed. Above the middle line = rising. When the white line turns, gold should turn about 3 months later.
+          {latest?.est && " Dashed = early estimate from the central bank's monthly summary."}
+        </span>
+      </div>
+      <div className="relative flex-1 min-h-0 overflow-hidden">
+        <div ref={containerRef} className="absolute inset-0" />
+      </div>
+    </div>
+  );
+}
+
+function LegendLine({ c, t }: { c: string; t: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span style={{ width: 16, height: 3, background: c, borderRadius: 1, display: "inline-block" }} />
       {t}
     </span>
   );

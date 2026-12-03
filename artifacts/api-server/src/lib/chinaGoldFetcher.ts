@@ -1,6 +1,7 @@
 import { logger } from "./logger.js";
 import { fetchWithRetry } from "./fetchWithRetry.js";
 import { yahooChartWithRetry, yahooToWeeklyMap } from "./gliFetcher.js";
+import { getPbocFlows, pbocGet } from "./pbocFlows.js";
 
 // ─── China liquidity vs gold ─────────────────────────────────────────────────
 //
@@ -23,7 +24,6 @@ import { yahooChartWithRetry, yahooToWeeklyMap } from "./gliFetcher.js";
 
 const FRED_BASE = "https://api.stlouisfed.org/fred/series/observations";
 const FRED_KEY = process.env.FRED_API_KEY;
-const PBOC_BASE = "https://www.pbc.gov.cn";
 const PBOC_INDEX = "/diaochatongjisi/116219/116319/index.html";
 const PBOC_FIRST_YEAR = 2015;
 const OBS_START = "1999-01-01";
@@ -42,6 +42,7 @@ export interface ChinaGoldPbocPoint {
   time: number;
   cnyT: number;
   usdT: number;
+  estimated?: boolean; // from PBoC's monthly liquidity summary, before the balance sheet is out
 }
 
 export interface ChinaGoldPoint {
@@ -64,6 +65,11 @@ export interface ChinaGoldPayload {
   defaultLagMonths: number;
   notes: string[];
   lastUpdated: number;
+}
+
+function nextMonth(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  return m === 12 ? `${y! + 1}-01` : `${y}-${String(m! + 1).padStart(2, "0")}`;
 }
 
 // "YYYY-MM" → unix seconds at 00:00 UTC on the last day of that month
@@ -90,37 +96,6 @@ async function fetchFredRaw(series: string): Promise<Array<{ date: string; value
 }
 
 // ─── PBoC ────────────────────────────────────────────────────────────────────
-
-// PBoC pages are fetched directly (not through fetchWithRetry, which is routed
-// through the shared FRED rate limiter). The site expects a browser-like UA.
-async function pbocGet(path: string): Promise<string> {
-  const url = path.startsWith("http") ? path : PBOC_BASE + path;
-  let lastErr: unknown = null;
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 40_000);
-    try {
-      const resp = await fetch(url, {
-        signal: controller.signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; AheadOfTheTurn/1.0)" },
-      });
-      if (resp.ok) {
-        const buf = Buffer.from(await resp.arrayBuffer());
-        const utf8 = buf.toString("utf8");
-        if (!utf8.includes("\uFFFD")) return utf8;
-        return new TextDecoder("gb18030").decode(buf);
-      }
-      lastErr = new Error(`HTTP ${resp.status}`);
-      if (resp.status < 500 && resp.status !== 429) break;
-    } catch (err) {
-      lastErr = err;
-    } finally {
-      clearTimeout(timer);
-    }
-    await new Promise((r) => setTimeout(r, 1000 * attempt));
-  }
-  throw new Error(`PBoC fetch failed for ${url}: ${lastErr instanceof Error ? lastErr.message : String(lastErr)}`);
-}
 
 function decodeEntities(s: string): string {
   return s
@@ -289,6 +264,22 @@ export async function fetchChinaGoldPayload(): Promise<ChinaGoldPayload> {
   if (pbocLendingHistory.length < 100) {
     throw new Error(`Too little PBoC lending history (${pbocLendingHistory.length} months)`);
   }
+
+  // Months after the last balance-sheet month: last official level plus the
+  // net bank lending from PBoC's monthly liquidity summary (out ~2 days after
+  // month end). Replaced by the official figure once the balance sheet lands.
+  const lastOfficialYm = [...pboc.lending.keys()].sort().pop()!;
+  const flows = await getPbocFlows(lastOfficialYm);
+  if (flows.error) notes.push(`Early China estimate unavailable this refresh: ${flows.error}`);
+  let level = pboc.lending.get(lastOfficialYm)!;
+  let nextYm = nextMonth(lastOfficialYm);
+  const lastFx = [...fxByMonth.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).pop()?.[1] ?? null;
+  while (flows.store[nextYm] && lastFx != null) {
+    level += flows.store[nextYm]!.bankLendingNetYuan;
+    const usdCny = fxByMonth.get(nextYm) ?? lastFx;
+    pbocLendingHistory.push({ time: monthEndUnix(nextYm), cnyT: level / 1e12, usdT: level / usdCny / 1e12, estimated: true });
+    nextYm = nextMonth(nextYm);
+  }
   if (m2History.length < 120) throw new Error(`Too little China M2 history (${m2History.length} months)`);
 
   // Gold
@@ -305,7 +296,7 @@ export async function fetchChinaGoldPayload(): Promise<ChinaGoldPayload> {
   notes.push(
     "PBoC lending to banks: PBoC balance sheet, claims on other depository corporations (2015 onward). China M2: PBoC (2015 onward), FRED MYAGM2CNM189N before 2015. USD/CNY: FRED DEXCHUS. Gold: COMEX futures GC=F via Yahoo.",
   );
-  notes.push("PBoC publishes each month's figures around the 10th–15th of the following month.");
+  notes.push("PBoC posts a monthly liquidity summary ~2 days after month end (used for the latest month, marked estimated) and the balance sheet ~10th–15th.");
   // Weekly bars are stamped with their Friday, so the current (unfinished)
   // week would read as a future date. Its close is the latest quote, as of now.
   const todayUtc = Math.floor(Date.now() / 86400_000) * 86400;

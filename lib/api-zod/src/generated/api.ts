@@ -1660,6 +1660,12 @@ export const GetChinaGoldResponse = zod.object({
             "PBoC claims on other depository corporations (lending to banks), trillions of yuan",
           ),
         usdT: zod.number().describe("Same, in trillions of USD"),
+        estimated: zod
+          .boolean()
+          .optional()
+          .describe(
+            "True for months after the balance sheet, built from PBoC's monthly liquidity summary",
+          ),
       }),
     )
     .describe(
@@ -1719,6 +1725,12 @@ export const RefreshChinaGoldResponse = zod.object({
             "PBoC claims on other depository corporations (lending to banks), trillions of yuan",
           ),
         usdT: zod.number().describe("Same, in trillions of USD"),
+        estimated: zod
+          .boolean()
+          .optional()
+          .describe(
+            "True for months after the balance sheet, built from PBoC's monthly liquidity summary",
+          ),
       }),
     )
     .describe(

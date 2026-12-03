@@ -658,6 +658,8 @@ export interface ChinaGoldPbocPoint {
   cnyT: number;
   /** Same, in trillions of USD */
   usdT: number;
+  /** True for months after the balance sheet, built from PBoC's monthly liquidity summary */
+  estimated?: boolean;
 }
 
 export interface ChinaGoldPayload {
